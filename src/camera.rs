@@ -76,6 +76,16 @@ impl Camera {
         self.up = (rotation * self.up.extend(0.0)).xyz();
         self.direction = (rotation * self.direction.extend(0.0)).xyz();
     }
+
+    pub fn orbit(&mut self, target: Vec3, distance: f32, yaw: f32, pitch: f32) {
+        self.position = target
+            + Vec3::new(
+                f32::sin(yaw) * f32::cos(pitch),
+                f32::sin(pitch),
+                f32::cos(yaw) * f32::cos(pitch),
+            ) * distance;
+        self.direction = (target - self.position).normalized();
+    }
 }
 
 #[cfg(test)]

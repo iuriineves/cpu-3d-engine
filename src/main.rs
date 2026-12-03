@@ -1,5 +1,5 @@
 use core::f32;
-use std::{num::NonZeroU32, rc::Rc};
+use std::{f32::consts::FRAC_PI_4, num::NonZeroU32, rc::Rc};
 
 mod camera;
 mod color;
@@ -19,7 +19,7 @@ use winit::{
     event::{self, DeviceEvent, ElementState, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle},
     keyboard::{KeyCode, PhysicalKey},
-    window::Window,
+    window::{self, Window},
 };
 
 use crate::{
@@ -42,7 +42,8 @@ struct App {
     surface: Option<Surface<OwnedDisplayHandle, Rc<Window>>>,
     framebuffer: FrameBuffer,
     scene: Scene,
-    last_cursor_position: Option<Vec2>,
+    rotation: Vec2,
+    distance: f32,
     window: Option<Rc<Window>>,
 }
 
@@ -51,7 +52,7 @@ impl App {
         let mut scene = Scene::new(
             Camera::new(
                 Vec3::ZERO,
-                Vec3::new(0.0, 0.0, -1.0),
+                Vec3::new(0.0, 0.0, -5.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
             Mat4::perspective(f32::consts::FRAC_PI_2, 1280.0 / 720.0, 0.1, 1000.0),
@@ -59,7 +60,7 @@ impl App {
         let cow = RenderObject::new(
             suzanne(),
             Transform::new(
-                Vec3::new(0.0, 0.0, -1.5),
+                Vec3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.5, 0.0),
                 Vec3::UNIT,
             ),
@@ -71,7 +72,8 @@ impl App {
             surface: None,
             framebuffer: FrameBuffer::new(1280, 720),
             scene,
-            last_cursor_position: None,
+            distance: 5.0,
+            rotation: Vec2::ZERO,
             window: None,
         }
     }
@@ -144,20 +146,16 @@ impl ApplicationHandler for App {
                 window.request_redraw();
             }
 
-            WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed {
-                    match event.physical_key {
-                        PhysicalKey::Code(KeyCode::KeyW) => {
-                            self.scene.camera.move_forward(0.1);
-                        }
-                        PhysicalKey::Code(KeyCode::KeyS) => {
-                            self.scene.camera.move_forward(-0.1);
-                        }
-                        PhysicalKey::Code(KeyCode::KeyA) => self.scene.camera.move_right(-0.1),
-                        PhysicalKey::Code(KeyCode::KeyD) => self.scene.camera.move_right(0.1),
-                        _ => {}
-                    }
+            WindowEvent::MouseWheel {
+                device_id,
+                delta,
+                phase,
+            } => {
+                if let event::MouseScrollDelta::LineDelta(_, y) = delta {
+                    self.distance = (self.distance - y / 5.0).clamp(1.0, 10.0)
                 }
+
+                window.request_redraw();
             }
 
             WindowEvent::RedrawRequested => {
@@ -171,6 +169,13 @@ impl ApplicationHandler for App {
                 surface.resize(width, height).unwrap();
 
                 self.framebuffer.clear(0x00000000);
+
+                self.scene.camera.orbit(
+                    Vec3::ZERO,
+                    self.distance,
+                    self.rotation.x,
+                    self.rotation.y,
+                );
 
                 let renderer = Renderer::new(&mut self.framebuffer);
                 self.scene.render(renderer);
@@ -193,8 +198,11 @@ impl ApplicationHandler for App {
         event: event::DeviceEvent,
     ) {
         if let DeviceEvent::MouseMotion { delta } = event {
-            self.scene.camera.rotate_pitch((-delta.1 as f32) / 1000.0);
-            self.scene.camera.rotate_yaw((-delta.0 as f32) / 1000.0);
+            self.rotation.x -= (delta.0 / 500.0) as f32;
+            self.rotation.y =
+                (self.rotation.y + (delta.1 / 500.0) as f32).clamp(-FRAC_PI_4, FRAC_PI_4);
+            println!("{:?}", self.rotation.y);
+
             self.window.as_ref().unwrap().request_redraw();
         }
     }
