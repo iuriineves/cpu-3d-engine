@@ -85,6 +85,40 @@ impl Mat4 {
         }
     }
 
+    pub fn rotation_axis(axis: Vec3, angle: f32) -> Self {
+        let axis = axis.normalized();
+
+        let (x, y, z) = (axis.x, axis.y, axis.z);
+
+        let cos = angle.cos();
+        let sin = angle.sin();
+        let t = 1.0 - cos;
+
+        Self {
+            data: [
+                [
+                    cos + x * x * t,
+                    x * y * t - z * sin,
+                    x * z * t + y * sin,
+                    0.0,
+                ],
+                [
+                    x * y * t + z * sin,
+                    cos + y * y * t,
+                    y * z * t - x * sin,
+                    0.0,
+                ],
+                [
+                    x * z * t - y * sin,
+                    y * z * t + x * sin,
+                    cos + z * z * t,
+                    0.0,
+                ],
+                [0.0, 0.0, 0.0, 1.0],
+            ],
+        }
+    }
+
     pub fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Self {
         Self {
             data: [

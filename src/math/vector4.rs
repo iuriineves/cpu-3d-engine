@@ -74,6 +74,10 @@ impl Vec4 {
 
         Some(Vec3::new(self.x / self.w, self.y / self.w, self.z / self.w))
     }
+
+    pub fn xyz(&self) -> Vec3 {
+        Vec3::new(self.x, self.y, self.z)
+    }
 }
 
 impl Add for Vec4 {

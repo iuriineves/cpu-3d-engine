@@ -1,6 +1,6 @@
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-use crate::math::vector2::Vec2;
+use crate::math::{vector2::Vec2, vector4::Vec4};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec3 {
@@ -84,6 +84,10 @@ impl Vec3 {
             z: self.z,
         }
     }
+
+    pub fn extend(&self, extend: f32) -> Vec4 {
+        Vec4::new(self.x, self.y, self.z, extend)
+    }
 }
 
 impl Add for Vec3 {
@@ -148,11 +152,24 @@ impl Mul for Vec3 {
         }
     }
 }
+
 impl MulAssign for Vec3 {
     fn mul_assign(&mut self, other: Self) {
         self.x *= other.x;
         self.y *= other.y;
         self.z *= other.z;
+    }
+}
+
+impl Mul<f32> for Vec3 {
+    type Output = Self;
+
+    fn mul(self, scalar: f32) -> Self::Output {
+        Self {
+            x: self.x * scalar,
+            y: self.y * scalar,
+            z: self.z * scalar,
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 use crate::math::mat4::Mat4;
 use crate::math::vector3::Vec3;
+use crate::math::vector4::Vec4;
 
 pub struct Camera {
     pub position: Vec3,
@@ -32,6 +33,48 @@ impl Camera {
             ],
             [0.0, 0.0, 0.0, 1.0],
         ])
+    }
+
+    pub fn translate(&mut self, displacement: Vec3) {
+        self.position += displacement;
+    }
+
+    pub fn move_along(&mut self, direction: Vec3, distance: f32) {
+        self.translate(direction * distance);
+    }
+
+    pub fn move_forward(&mut self, distance: f32) {
+        self.move_along(self.direction, distance);
+    }
+
+    pub fn move_right(&mut self, distance: f32) {
+        self.move_along(self.direction.cross(self.up).normalized(), distance);
+    }
+
+    pub fn move_up(&mut self, distance: f32) {
+        self.move_along(self.up, distance);
+    }
+
+    pub fn rotate(&mut self, rotation: Vec3) {
+        let rotation_matrix = Mat4::rotation_x(rotation.x)
+            * Mat4::rotation_y(rotation.y)
+            * Mat4::rotation_z(rotation.z);
+
+        self.up = (rotation_matrix * self.up.extend(0.0)).xyz();
+        self.direction = (rotation_matrix * self.direction.extend(0.0)).xyz();
+    }
+
+    pub fn rotate_yaw(&mut self, angle: f32) {
+        self.direction = (Mat4::rotation_y(angle) * self.direction.extend(0.0)).xyz();
+        self.up = (Mat4::rotation_y(angle) * self.up.extend(0.0)).xyz();
+    }
+
+    pub fn rotate_pitch(&mut self, angle: f32) {
+        let right = self.direction.cross(self.up).normalized();
+        let rotation = Mat4::rotation_axis(right, angle);
+
+        self.up = (rotation * self.up.extend(0.0)).xyz();
+        self.direction = (rotation * self.direction.extend(0.0)).xyz();
     }
 }
 

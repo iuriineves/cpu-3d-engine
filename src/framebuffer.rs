@@ -130,6 +130,8 @@ impl FrameBuffer {
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
+        self.width = width;
+        self.height = height;
         self.pixels.resize((width * height) as usize, 0);
         self.depth.resize((width * height) as usize, 1.0);
     }
