@@ -1,3 +1,5 @@
+use std::vec;
+
 use crate::{
     camera::Camera,
     framebuffer::{self, FrameBuffer},
@@ -14,6 +16,42 @@ pub struct Renderer<'a> {
 impl<'a> Renderer<'a> {
     pub fn new(framebuffer: &'a mut FrameBuffer) -> Self {
         Self { framebuffer }
+    }
+
+    fn clip_line(a: Vec4, a_eval: f32, b: Vec4, b_eval: f32) -> Vec<Vec4> {
+        let mut vertices = Vec::new();
+
+        if a_eval >= 0.0 && b_eval >= 0.0 {
+            //case inside-inside
+            vertices.push(b);
+        } else if a_eval >= 0.0 && b_eval < 0.0 {
+            // case inside-outside
+            let t_ab = a_eval / (a_eval - b_eval);
+            let p_ab = a + (b - a) * t_ab;
+
+            vertices.push(p_ab);
+        } else if a_eval < 0.0 && b_eval >= 0.0 {
+            //case outside-inside
+            let t_ab = a_eval / (a_eval - b_eval);
+            let p_ab = a + (b - a) * t_ab;
+
+            vertices.push(p_ab);
+            vertices.push(b);
+        }
+
+        vertices
+    }
+
+    fn clip_polygon(polygon: &Vec<Vec4>, plane: &Plane) -> Vec<Vec4> {
+        let mut clipped_polygon = Vec::new();
+        for i in 0..polygon.len() {
+            let a = polygon[i];
+            let b = polygon[(i + 1) % polygon.len()];
+            let a_eval = plane.evaluate(a);
+            let b_eval = plane.evaluate(b);
+            clipped_polygon.extend(Renderer::clip_line(a, a_eval, b, b_eval));
+        }
+        clipped_polygon
     }
 
     pub fn render_mesh(
@@ -50,30 +88,28 @@ impl<'a> Renderer<'a> {
             Vec4::new(-1.0, 0.0, 0.0, 1.0),
         ];
 
-        let mut draw_triangle = vec![true; mesh.indices.len()];
-        for coefficients in frustum_planes_coefficients {
-            let plane = Plane::new(coefficients);
-            for (i, t) in mesh.indices.iter().enumerate() {
-                let a = transformed_vertices[t[0]];
-                let b = transformed_vertices[t[1]];
-                let c = transformed_vertices[t[2]];
-                if plane.evaluate(a) < 0.0 && plane.evaluate(b) < 0.0 && plane.evaluate(c) < 0.0 {
-                    draw_triangle[i] = false;
-                }
+        for t in &mesh.indices {
+            let mut poly: Vec<Vec4> = Vec::new();
+            poly.push(transformed_vertices[t[0]]);
+            poly.push(transformed_vertices[t[1]]);
+            poly.push(transformed_vertices[t[2]]);
+
+            for coefficients in frustum_planes_coefficients {
+                let plane = Plane::new(coefficients);
+                poly = Renderer::clip_polygon(&poly, &plane)
             }
         }
 
-        let projected: Vec<Vec3> = transformed_vertices
+        let projected: Vec<Option<Vec3>> = transformed_vertices
             .iter()
-            .filter_map(|transformed| transformed.ndc())
-            .map(|ndc| ndc.to_screen(self.framebuffer.width, self.framebuffer.height))
+            .map(|transformed| {
+                transformed
+                    .ndc()
+                    .map(|ndc| ndc.to_screen(self.framebuffer.width, self.framebuffer.height))
+            })
             .collect();
 
         for (i, tri) in mesh.indices.iter().enumerate() {
-            if !draw_triangle[i] {
-                continue;
-            }
-
             let a = Vec3::new(
                 vertices_camera_space[tri[0]].x,
                 vertices_camera_space[tri[0]].y,
@@ -104,16 +140,16 @@ impl<'a> Renderer<'a> {
 
             if wireframe {
                 self.framebuffer.draw_triangle(
-                    projected[tri[0]],
-                    projected[tri[1]],
-                    projected[tri[2]],
+                    projected[tri[0]].unwrap(),
+                    projected[tri[1]].unwrap(),
+                    projected[tri[2]].unwrap(),
                     color,
                 );
             } else {
                 self.framebuffer.draw_filled_triangle(
-                    projected[tri[0]],
-                    projected[tri[1]],
-                    projected[tri[2]],
+                    projected[tri[0]].unwrap(),
+                    projected[tri[1]].unwrap(),
+                    projected[tri[2]].unwrap(),
                     color,
                 );
             }

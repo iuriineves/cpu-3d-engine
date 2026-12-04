@@ -58,7 +58,7 @@ impl App {
             Mat4::perspective(f32::consts::FRAC_PI_2, 1280.0 / 720.0, 0.1, 1000.0),
         );
         let cow = RenderObject::new(
-            suzanne(),
+            cow::model(),
             Transform::new(
                 Vec3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.5, 0.0),
