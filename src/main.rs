@@ -129,7 +129,6 @@ impl ApplicationHandler for App {
         }
         match event {
             WindowEvent::CloseRequested => {
-                println!("The close button was pressed; stopping");
                 event_loop.exit();
             }
             WindowEvent::Resized(size) => {
@@ -201,7 +200,6 @@ impl ApplicationHandler for App {
             self.rotation.x -= (delta.0 / 500.0) as f32;
             self.rotation.y =
                 (self.rotation.y + (delta.1 / 500.0) as f32).clamp(-FRAC_PI_4, FRAC_PI_4);
-            println!("{:?}", self.rotation.y);
 
             self.window.as_ref().unwrap().request_redraw();
         }

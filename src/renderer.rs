@@ -44,6 +44,10 @@ impl<'a> Renderer<'a> {
 
     fn clip_polygon(polygon: &Vec<Vec4>, plane: &Plane) -> Vec<Vec4> {
         let mut clipped_polygon = Vec::new();
+        if polygon.is_empty() {
+            return clipped_polygon;
+        }
+
         for i in 0..polygon.len() {
             let a = polygon[i];
             let b = polygon[(i + 1) % polygon.len()];
@@ -68,15 +72,33 @@ impl<'a> Renderer<'a> {
 
         let mv = view * model;
 
-        let vertices_camera_space: Vec<Vec4> = mesh
-            .vertices
+        let mesh_triangles = mesh.to_triangles();
+
+        let camera_space: Vec<[Vec4; 3]> = mesh_triangles
             .iter()
-            .map(|vertex| mv * Vec4::new(vertex.x, vertex.y, vertex.z, 1.0))
+            .map(|t| t.map(|v| mv * v.extend(1.0)))
             .collect();
 
-        let transformed_vertices: Vec<Vec4> = vertices_camera_space
+        let front_facing: Vec<&[Vec4; 3]> = camera_space
             .iter()
-            .map(|vertex| *projection * *vertex)
+            .filter(|t| {
+                let a = t[0].xyz();
+                let b = t[1].xyz();
+                let c = t[2].xyz();
+
+                let ab = b - a;
+                let ac = c - a;
+
+                let centroid = (a + b + c) / 3.0;
+                let to_camera = -centroid;
+
+                ab.cross(ac).dot(to_camera) >= 0.0
+            })
+            .collect();
+
+        let clip_space: Vec<[Vec4; 3]> = front_facing
+            .iter()
+            .map(|t| t.map(|v| *projection * v))
             .collect();
 
         let frustum_planes_coefficients = [
@@ -88,70 +110,45 @@ impl<'a> Renderer<'a> {
             Vec4::new(-1.0, 0.0, 0.0, 1.0),
         ];
 
-        for t in &mesh.indices {
-            let mut poly: Vec<Vec4> = Vec::new();
-            poly.push(transformed_vertices[t[0]]);
-            poly.push(transformed_vertices[t[1]]);
-            poly.push(transformed_vertices[t[2]]);
+        let mut clipped_triangles: Vec<[Vec4; 3]> = Vec::new();
+
+        for t in clip_space {
+            let mut poly: Vec<Vec4> = vec![t[0], t[1], t[2]];
 
             for coefficients in frustum_planes_coefficients {
                 let plane = Plane::new(coefficients);
-                poly = Renderer::clip_polygon(&poly, &plane)
+                poly = Renderer::clip_polygon(&poly, &plane);
+                if poly.is_empty() {
+                    break;
+                }
+            }
+            if poly.len() < 3 {
+                continue;
+            }
+            for tri in 0..poly.len() - 2 {
+                clipped_triangles.push([poly[0], poly[tri + 1], poly[tri + 2]]);
             }
         }
 
-        let projected: Vec<Option<Vec3>> = transformed_vertices
+        let projected: Vec<[Vec3; 3]> = clipped_triangles
             .iter()
-            .map(|transformed| {
-                transformed
-                    .ndc()
-                    .map(|ndc| ndc.to_screen(self.framebuffer.width, self.framebuffer.height))
+            .map(|triangle| {
+                triangle.map(|vertex| {
+                    vertex
+                        .ndc()
+                        .unwrap()
+                        .to_screen(self.framebuffer.width, self.framebuffer.height)
+                })
             })
             .collect();
 
-        for (i, tri) in mesh.indices.iter().enumerate() {
-            let a = Vec3::new(
-                vertices_camera_space[tri[0]].x,
-                vertices_camera_space[tri[0]].y,
-                vertices_camera_space[tri[0]].z,
-            );
-
-            let b = Vec3::new(
-                vertices_camera_space[tri[1]].x,
-                vertices_camera_space[tri[1]].y,
-                vertices_camera_space[tri[1]].z,
-            );
-
-            let c = Vec3::new(
-                vertices_camera_space[tri[2]].x,
-                vertices_camera_space[tri[2]].y,
-                vertices_camera_space[tri[2]].z,
-            );
-
-            let ab = b - a;
-            let ac = c - a;
-
-            let centroid = (a + b + c) / Vec3::new(3.0, 3.0, 3.0);
-            let to_camera = -centroid;
-
-            if ab.cross(ac).dot(to_camera) < 0.0 {
-                continue;
-            }
+        for triangle in projected {
+            let [a, b, c] = triangle;
 
             if wireframe {
-                self.framebuffer.draw_triangle(
-                    projected[tri[0]].unwrap(),
-                    projected[tri[1]].unwrap(),
-                    projected[tri[2]].unwrap(),
-                    color,
-                );
+                self.framebuffer.draw_triangle(a, b, c, color);
             } else {
-                self.framebuffer.draw_filled_triangle(
-                    projected[tri[0]].unwrap(),
-                    projected[tri[1]].unwrap(),
-                    projected[tri[2]].unwrap(),
-                    color,
-                );
+                self.framebuffer.draw_filled_triangle(a, b, c, color);
             }
         }
     }

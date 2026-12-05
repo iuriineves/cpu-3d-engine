@@ -16,6 +16,19 @@ impl Mesh {
             .all(|triangle| triangle.iter().all(|&index| index < self.vertices.len()))
     }
 
+    pub fn to_triangles(&self) -> Vec<[Vec3; 3]> {
+        self.indices
+            .iter()
+            .map(|i| {
+                [
+                    self.vertices[i[0]],
+                    self.vertices[i[1]],
+                    self.vertices[i[2]],
+                ]
+            })
+            .collect()
+    }
+
     pub fn cube() -> Self {
         let vertices = vec![
             Vec3::new(-1.0, -1.0, -1.0), // 0

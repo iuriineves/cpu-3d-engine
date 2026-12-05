@@ -201,6 +201,18 @@ impl DivAssign for Vec3 {
     }
 }
 
+impl Div<f32> for Vec3 {
+    type Output = Self;
+
+    fn div(self, scalar: f32) -> Self::Output {
+        Self {
+            x: self.x / scalar,
+            y: self.y / scalar,
+            z: self.z / scalar,
+        }
+    }
+}
+
 impl DivAssign<f32> for Vec3 {
     fn div_assign(&mut self, scalar: f32) {
         self.x /= scalar;
