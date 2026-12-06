@@ -3,6 +3,7 @@ use std::{f32::consts::FRAC_PI_4, num::NonZeroU32, rc::Rc};
 
 mod camera;
 mod color;
+mod directional_light;
 mod framebuffer;
 mod math;
 mod mesh;
@@ -12,6 +13,7 @@ mod renderer;
 mod scene;
 mod test_models;
 mod transform;
+mod triangle;
 
 use softbuffer::{Context, Surface};
 use winit::{
@@ -24,6 +26,8 @@ use winit::{
 
 use crate::{
     camera::Camera,
+    color::Color,
+    directional_light::DirectionalLight,
     framebuffer::FrameBuffer,
     math::{mat4::Mat4, vector2::Vec2, vector3::Vec3},
     mesh::Mesh,
@@ -58,15 +62,17 @@ impl App {
             Mat4::perspective(f32::consts::FRAC_PI_2, 1280.0 / 720.0, 0.1, 1000.0),
         );
         let cow = RenderObject::new(
-            cow::model(),
+            suzanne(),
             Transform::new(
                 Vec3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.5, 0.0),
                 Vec3::UNIT,
             ),
-            0x000000FF,
+            Color::new(255, 255, 255, 255),
         );
         scene.add_object(cow);
+        let light = DirectionalLight::new(Vec3::new(-1.0, -1.0, 0.0), 1.0, Color::RED);
+        scene.add_light(light);
         Self {
             context: None,
             surface: None,

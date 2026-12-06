@@ -1,4 +1,4 @@
-use crate::math::vector3::Vec3;
+use crate::{math::vector3::Vec3, triangle::Triangle};
 
 pub struct Mesh {
     pub vertices: Vec<Vec3>,
@@ -16,15 +16,18 @@ impl Mesh {
             .all(|triangle| triangle.iter().all(|&index| index < self.vertices.len()))
     }
 
-    pub fn to_triangles(&self) -> Vec<[Vec3; 3]> {
+    pub fn to_triangles(&self) -> Vec<Triangle> {
         self.indices
             .iter()
             .map(|i| {
-                [
-                    self.vertices[i[0]],
-                    self.vertices[i[1]],
-                    self.vertices[i[2]],
-                ]
+                Triangle::new(
+                    [
+                        self.vertices[i[0]].extend(1.0),
+                        self.vertices[i[1]].extend(1.0),
+                        self.vertices[i[2]].extend(1.0),
+                    ],
+                    0.0,
+                )
             })
             .collect()
     }

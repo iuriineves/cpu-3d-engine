@@ -2,11 +2,14 @@ use std::vec;
 
 use crate::{
     camera::Camera,
+    color::Color,
+    directional_light::DirectionalLight,
     framebuffer::{self, FrameBuffer},
     math::{mat4::Mat4, vector2::Vec2, vector3::Vec3, vector4::Vec4},
     mesh::Mesh,
     plane::Plane,
     transform::Transform,
+    triangle::Triangle,
 };
 
 pub struct Renderer<'a> {
@@ -42,7 +45,7 @@ impl<'a> Renderer<'a> {
         vertices
     }
 
-    fn clip_polygon(polygon: &Vec<Vec4>, plane: &Plane) -> Vec<Vec4> {
+    fn clip_polygon(polygon: Vec<Vec4>, plane: &Plane) -> Vec<Vec4> {
         let mut clipped_polygon = Vec::new();
         if polygon.is_empty() {
             return clipped_polygon;
@@ -62,29 +65,50 @@ impl<'a> Renderer<'a> {
         &mut self,
         mesh: &Mesh,
         camera: &Camera,
+        lights: &Vec<DirectionalLight>,
         transform: &Transform,
         projection: &Mat4,
-        color: u32,
+        color: Color,
         wireframe: bool,
     ) {
         let model = transform.model_matrix();
         let view = camera.view_matrix();
 
-        let mv = view * model;
-
         let mesh_triangles = mesh.to_triangles();
 
-        let camera_space: Vec<[Vec4; 3]> = mesh_triangles
+        let mut world_space: Vec<Triangle> = mesh_triangles
             .iter()
-            .map(|t| t.map(|v| mv * v.extend(1.0)))
+            .map(|t| Triangle::new(t.vertices.map(|v| model * v), t.lighting))
             .collect();
 
-        let front_facing: Vec<&[Vec4; 3]> = camera_space
+        world_space.iter_mut().for_each(|t| {
+            let a = t.vertices[0].xyz();
+            let b = t.vertices[1].xyz();
+            let c = t.vertices[2].xyz();
+
+            let ab = b - a;
+            let ac = c - a;
+
+            let normal = ab.cross(ac);
+
+            let mut face_lighting = 0.0;
+            for l in lights {
+                face_lighting += l.compute(normal);
+            }
+            t.lighting = face_lighting;
+        });
+
+        let camera_space: Vec<Triangle> = world_space
+            .iter()
+            .map(|t| Triangle::new(t.vertices.map(|v| view * v), t.lighting))
+            .collect();
+
+        let front_facing: Vec<&Triangle> = camera_space
             .iter()
             .filter(|t| {
-                let a = t[0].xyz();
-                let b = t[1].xyz();
-                let c = t[2].xyz();
+                let a = t.vertices[0].xyz();
+                let b = t.vertices[1].xyz();
+                let c = t.vertices[2].xyz();
 
                 let ab = b - a;
                 let ac = c - a;
@@ -96,9 +120,9 @@ impl<'a> Renderer<'a> {
             })
             .collect();
 
-        let clip_space: Vec<[Vec4; 3]> = front_facing
+        let clip_space: Vec<Triangle> = front_facing
             .iter()
-            .map(|t| t.map(|v| *projection * v))
+            .map(|t| Triangle::new(t.vertices.map(|v| *projection * v), t.lighting))
             .collect();
 
         let frustum_planes_coefficients = [
@@ -110,14 +134,14 @@ impl<'a> Renderer<'a> {
             Vec4::new(-1.0, 0.0, 0.0, 1.0),
         ];
 
-        let mut clipped_triangles: Vec<[Vec4; 3]> = Vec::new();
+        let mut clipped_triangles: Vec<Triangle> = Vec::new();
 
         for t in clip_space {
-            let mut poly: Vec<Vec4> = vec![t[0], t[1], t[2]];
+            let mut poly = t.to_poly();
 
             for coefficients in frustum_planes_coefficients {
                 let plane = Plane::new(coefficients);
-                poly = Renderer::clip_polygon(&poly, &plane);
+                poly = Renderer::clip_polygon(poly, &plane);
                 if poly.is_empty() {
                     break;
                 }
@@ -126,18 +150,23 @@ impl<'a> Renderer<'a> {
                 continue;
             }
             for tri in 0..poly.len() - 2 {
-                clipped_triangles.push([poly[0], poly[tri + 1], poly[tri + 2]]);
+                clipped_triangles.push(Triangle::new(
+                    [poly[0], poly[tri + 1], poly[tri + 2]],
+                    t.lighting,
+                ));
             }
         }
 
-        let projected: Vec<[Vec3; 3]> = clipped_triangles
+        // Vec4: x, y, depth, lighting
+        let projected: Vec<[Vec4; 3]> = clipped_triangles
             .iter()
             .map(|triangle| {
-                triangle.map(|vertex| {
+                triangle.vertices.map(|vertex| {
                     vertex
                         .ndc()
                         .unwrap()
                         .to_screen(self.framebuffer.width, self.framebuffer.height)
+                        .extend(triangle.lighting)
                 })
             })
             .collect();
@@ -146,9 +175,11 @@ impl<'a> Renderer<'a> {
             let [a, b, c] = triangle;
 
             if wireframe {
-                self.framebuffer.draw_triangle(a, b, c, color);
+                self.framebuffer
+                    .draw_triangle(a.xyz(), b.xyz(), c.xyz(), color * a.w);
             } else {
-                self.framebuffer.draw_filled_triangle(a, b, c, color);
+                self.framebuffer
+                    .draw_filled_triangle(a.xyz(), b.xyz(), c.xyz(), color * a.w);
             }
         }
     }

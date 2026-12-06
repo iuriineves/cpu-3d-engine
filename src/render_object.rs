@@ -1,13 +1,13 @@
-use crate::{mesh::Mesh, transform::Transform};
+use crate::{color::Color, mesh::Mesh, transform::Transform};
 
 pub struct RenderObject {
     pub mesh: Mesh,
     pub transform: Transform,
-    pub color: u32,
+    pub color: Color,
 }
 
 impl RenderObject {
-    pub fn new(mesh: Mesh, transform: Transform, color: u32) -> Self {
+    pub fn new(mesh: Mesh, transform: Transform, color: Color) -> Self {
         Self {
             mesh,
             transform,

@@ -1,6 +1,9 @@
-use crate::math::{
-    vector2::{Vec2, barycentric_coordinates},
-    vector3::Vec3,
+use crate::{
+    color::Color,
+    math::{
+        vector2::{Vec2, barycentric_coordinates},
+        vector3::Vec3,
+    },
 };
 
 pub struct FrameBuffer {
@@ -25,14 +28,14 @@ impl FrameBuffer {
         self.depth.fill(1.0);
     }
 
-    pub fn set_pixel(&mut self, x: u32, y: u32, color: u32) {
+    pub fn set_pixel(&mut self, x: u32, y: u32, color: Color) {
         if x >= self.width || y >= self.height {
             return;
         }
-        self.pixels[(y * self.width + x) as usize] = color;
+        self.pixels[(y * self.width + x) as usize] = color.to_hex();
     }
 
-    pub fn set_pixel_with_depth(&mut self, pos: Vec2, depth: f32, color: u32) {
+    pub fn set_pixel_with_depth(&mut self, pos: Vec2, depth: f32, color: Color) {
         if pos.x < 0.0 || pos.y < 0.0 || pos.x >= self.width as f32 || pos.y >= self.height as f32 {
             return;
         }
@@ -46,7 +49,7 @@ impl FrameBuffer {
         }
     }
 
-    pub fn draw_line(&mut self, pos0: Vec2, pos1: Vec2, color: u32) {
+    pub fn draw_line(&mut self, pos0: Vec2, pos1: Vec2, color: Color) {
         let delta = (pos1 - pos0).abs();
         let dx = delta.x as i32;
         let dy = delta.y as i32;
@@ -82,13 +85,13 @@ impl FrameBuffer {
         }
     }
 
-    pub fn draw_triangle(&mut self, pos0: Vec3, pos1: Vec3, pos2: Vec3, color: u32) {
+    pub fn draw_triangle(&mut self, pos0: Vec3, pos1: Vec3, pos2: Vec3, color: Color) {
         self.draw_line(Vec2::new(pos0.x, pos0.y), Vec2::new(pos1.x, pos1.y), color);
         self.draw_line(Vec2::new(pos1.x, pos1.y), Vec2::new(pos2.x, pos2.y), color);
         self.draw_line(Vec2::new(pos2.x, pos2.y), Vec2::new(pos0.x, pos0.y), color);
     }
 
-    pub fn draw_filled_triangle(&mut self, pos0: Vec3, pos1: Vec3, pos2: Vec3, color: u32) {
+    pub fn draw_filled_triangle(&mut self, pos0: Vec3, pos1: Vec3, pos2: Vec3, color: Color) {
         let min_x = pos0.x.min(pos1.x).min(pos2.x).floor();
         let max_x = pos0.x.max(pos1.x).max(pos2.x).ceil();
 
@@ -145,8 +148,8 @@ mod tests {
     fn depth_closer_pixel_overwrites() {
         let mut fb = FrameBuffer::new(10, 10);
 
-        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.2, 0xFF0000);
-        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.8, 0x00FF00);
+        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.2, Color::RED);
+        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.8, Color::GREEN);
 
         let index = 5 * 10 + 5;
         assert_eq!(fb.pixels[index], 0xFF0000);
@@ -157,8 +160,8 @@ mod tests {
     fn depth_nearer_pixel_replaces_farther_pixel() {
         let mut fb = FrameBuffer::new(10, 10);
 
-        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.8, 0x00FF00);
-        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.2, 0xFF0000);
+        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.8, Color::GREEN);
+        fb.set_pixel_with_depth(Vec2::new(5.0, 5.0), 0.2, Color::RED);
 
         let index = 5 * 10 + 5;
         assert_eq!(fb.pixels[index], 0xFF0000);
@@ -169,17 +172,14 @@ mod tests {
     fn depth_rejects_out_of_bounds_pixels() {
         let mut fb = FrameBuffer::new(10, 10);
 
-        fb.set_pixel_with_depth(Vec2::new(-1.0, 5.0), 0.2, 0xFF0000);
-        fb.set_pixel_with_depth(Vec2::new(10.0, 5.0), 0.2, 0xFF0000);
+        fb.set_pixel_with_depth(Vec2::new(-1.0, 5.0), 0.2, Color::RED);
+        fb.set_pixel_with_depth(Vec2::new(10.0, 5.0), 0.2, Color::RED);
 
         assert!(fb.pixels.iter().all(|&pixel| pixel == 0));
     }
     #[test]
     fn depth_test_is_independent_of_draw_order() {
         let mut framebuffer = FrameBuffer::new(100, 100);
-
-        let red = 0xFF0000;
-        let green = 0x00FF00;
 
         let p0 = Vec3::new(10.0, 10.0, 0.5);
         let p1 = Vec3::new(90.0, 10.0, 0.5);
@@ -190,17 +190,17 @@ mod tests {
         let p2_near = Vec3::new(50.0, 90.0, -0.5);
 
         // Far first, near second.
-        framebuffer.draw_filled_triangle(p0, p1, p2, red);
-        framebuffer.draw_filled_triangle(p0_near, p1_near, p2_near, green);
+        framebuffer.draw_filled_triangle(p0, p1, p2, Color::RED);
+        framebuffer.draw_filled_triangle(p0_near, p1_near, p2_near, Color::GREEN);
 
-        assert_eq!(framebuffer.pixels[50 * 100 + 50], green);
+        assert_eq!(framebuffer.pixels[50 * 100 + 50], Color::GREEN.to_hex());
 
         framebuffer.clear(0x000000);
 
         // Near first, far second.
-        framebuffer.draw_filled_triangle(p0_near, p1_near, p2_near, green);
-        framebuffer.draw_filled_triangle(p0, p1, p2, red);
+        framebuffer.draw_filled_triangle(p0_near, p1_near, p2_near, Color::GREEN);
+        framebuffer.draw_filled_triangle(p0, p1, p2, Color::RED);
 
-        assert_eq!(framebuffer.pixels[50 * 100 + 50], green);
+        assert_eq!(framebuffer.pixels[50 * 100 + 50], Color::GREEN.to_hex());
     }
 }
